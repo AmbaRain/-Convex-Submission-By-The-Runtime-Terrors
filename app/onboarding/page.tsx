@@ -167,7 +167,6 @@ export default function OnboardingPage() {
               <div className="mb-6 flex flex-col min-[480px]:flex-row min-[480px]:items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3.5 sm:p-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                     <span className="text-xs font-bold uppercase tracking-wider text-indigo-700">
                       Saved Profile Loaded
                     </span>

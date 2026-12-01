@@ -197,7 +197,6 @@ function DashboardContent() {
               </p>
               {profile && (
                 <div className="mt-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-xs text-indigo-200 w-full sm:w-fit max-w-full min-w-0 overflow-hidden">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                   <span className="truncate min-w-0">
                     Tailored for <strong className="text-white">{profile.name || profile.email}</strong> &bull;{" "}
                     {profile.targetRoles?.[0] || profile.bio || "Active Profile"}

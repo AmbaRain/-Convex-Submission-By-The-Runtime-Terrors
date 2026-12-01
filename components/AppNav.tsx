@@ -53,7 +53,6 @@ export function AppNav() {
               title={`Active session for ${displayName}`}
               className="flex items-center gap-1.5 sm:gap-2 rounded-xl border border-indigo-200 bg-indigo-50/80 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100 hover:border-indigo-300"
             >
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
               <span className="max-w-[100px] sm:max-w-[130px] truncate">{displayName}</span>
             </Link>
           ) : (
