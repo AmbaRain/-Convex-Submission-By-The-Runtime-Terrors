@@ -37,7 +37,8 @@ export const list = query({
     if (args.category && args.category !== "all") {
       q = ctx.db
         .query("opportunities")
-        .withIndex("by_category", (idx) => idx.eq("category", args.category!));
+        .withIndex("by_category", (idx) => idx.eq("category", args.category!))
+        .order("desc");
     } else {
       q = ctx.db
         .query("opportunities")

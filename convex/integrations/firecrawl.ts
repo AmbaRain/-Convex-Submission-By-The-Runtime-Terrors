@@ -93,6 +93,42 @@ const CURATED_CRAWL_DATA = [
   },
 ];
 
+function extractOrganization(item: any): string {
+  const siteName = item.metadata?.ogSiteName;
+  if (typeof siteName === "string" && siteName.trim().length > 0) {
+    return siteName.trim();
+  }
+  try {
+    const hostname = new URL(item.url).hostname.replace(/^www\./i, "");
+    return hostname || "Web Listing";
+  } catch {
+    return "Web Listing";
+  }
+}
+
+function inferCategory(title: string, description: string, url: string, requestedCategory?: string): string {
+  if (requestedCategory && requestedCategory !== "all") {
+    return requestedCategory;
+  }
+  const text = `${title} ${description} ${url}`.toLowerCase();
+  if (text.includes("hackathon") || text.includes("devpost") || text.includes("ethglobal")) return "hackathon";
+  if (text.includes("fellowship")) return "fellowship";
+  if (text.includes("scholarship")) return "scholarship";
+  if (text.includes("grant") || text.includes("funding")) return "grant";
+  if (text.includes("intern")) return "internship";
+  if (text.includes("competition") || text.includes("challenge")) return "competition";
+  if (text.includes("job") || text.includes("engineer") || text.includes("developer") || text.includes("career")) return "job";
+  return "program";
+}
+
+const ROTATING_DISCOVERY_QUERIES = [
+  "open developer hackathons grants fellowships 2026 apply",
+  "remote software engineer jobs internships tech 2026 hiring",
+  "global AI research fellowships scholarships grants 2026",
+  "open source developer grants bounties competitions 2026",
+  "startup accelerator fellowships tech scholarships 2026",
+];
+
 /**
  * Crawl web sources for new opportunities via Firecrawl.
  * Encapsulates Firecrawl API integration details from the frontend.
@@ -103,10 +139,21 @@ export const crawlOpportunities = action({
     query: v.optional(v.string()),
     category: v.optional(v.string()),
     limit: v.optional(v.number()),
+    variation: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const apiKey = process.env.FIRECRAWL_API_KEY;
-    const query = args.query ?? "developer hackathons grants fellowships software jobs 2026";
+    const trimmedQuery = args.query?.trim();
+    const categoryPrefix =
+      args.category && args.category !== "all" ? args.category : "";
+    const variationIdx = Math.abs(args.variation ?? 0) % ROTATING_DISCOVERY_QUERIES.length;
+    const query = trimmedQuery
+      ? categoryPrefix && !trimmedQuery.toLowerCase().includes(categoryPrefix.toLowerCase())
+        ? `${trimmedQuery} ${categoryPrefix}`
+        : trimmedQuery
+      : categoryPrefix
+        ? `open ${categoryPrefix} opportunities applications 2026`
+        : ROTATING_DISCOVERY_QUERIES[variationIdx];
     const limit = args.limit ?? 10;
 
     let discoveredOpportunities = [];
@@ -170,21 +217,30 @@ export const crawlOpportunities = action({
           }
 
           const data = await response.json();
-          const results = data?.data ?? [];
+          const results = (data?.data ?? []).filter(
+            (item: any) => typeof item?.url === "string" && item.url.startsWith("http")
+          );
 
-          discoveredOpportunities = results.map((item: any) => ({
-            title: item.title || `Opportunity from ${item.url}`,
-            organization: item.metadata?.sourceURL || "Web",
-            description: item.description || item.markdown?.slice(0, 300) || "Discovered via Firecrawl search.",
-            category: args.category ?? "other",
-            deadline: null,
-            eligibility: "Refer to opportunity website for detailed eligibility criteria.",
-            location: "See listing",
-            url: item.url,
-            source: "firecrawl",
-            salary: undefined,
-            tags: ["web-crawl", "firecrawl"],
-          }));
+          discoveredOpportunities = results.map((item: any) => {
+            const title = item.title?.trim() || `Opportunity from ${extractOrganization(item)}`;
+            const description =
+              item.description?.trim() ||
+              item.markdown?.slice(0, 300)?.trim() ||
+              "Discovered via Firecrawl search.";
+            return {
+              title,
+              organization: extractOrganization(item),
+              description,
+              category: inferCategory(title, description, item.url, args.category),
+              deadline: null,
+              eligibility: "Refer to opportunity website for detailed eligibility criteria.",
+              location: description.toLowerCase().includes("remote") ? "Remote" : "See listing",
+              url: item.url,
+              source: "firecrawl",
+              salary: undefined,
+              tags: ["web-crawl", "firecrawl"],
+            };
+          });
         }
       } catch (err: any) {
         console.warn("Firecrawl live crawl failed, falling back to curated dataset:", err.message);

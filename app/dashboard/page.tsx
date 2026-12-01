@@ -13,6 +13,8 @@ function DashboardContent() {
   const searchParams = useSearchParams();
   const { sessionId: userId, profile } = useSession();
   const [category, setCategory] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [scanCount, setScanCount] = useState(0);
   const [savedOnly, setSavedOnly] = useState(searchParams.get("saved") === "1");
   const [notice, setNotice] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -21,7 +23,7 @@ function DashboardContent() {
   // Convex live queries
   const opportunities = useQuery(api.opportunities.list, {
     category: category || undefined,
-    limit: 50,
+    limit: 100,
   });
 
   const userMatches = useQuery(
@@ -107,21 +109,49 @@ function DashboardContent() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    setNotice("Scanning the web with Firecrawl for fresh opportunities...");
+    const trimmedSearch = searchQuery.trim();
+    let effectiveQuery = trimmedSearch || undefined;
+
+    if (!effectiveQuery && profile && scanCount % 2 === 0) {
+      const role = profile.targetRoles?.[0] || profile.bio || "";
+      const skill = profile.skills?.[0] || "";
+      const interest = category || profile.interests?.[scanCount % (profile.interests.length || 1)] || "opportunities";
+      const constructed = [role, skill, interest, "2026 apply"].filter(Boolean).join(" ").trim();
+      if (constructed.length > 10) {
+        effectiveQuery = constructed;
+      }
+    }
+
+    setNotice(
+      effectiveQuery
+        ? `Scanning the web with Firecrawl for "${effectiveQuery}"...`
+        : "Scanning the web with Firecrawl for fresh opportunities..."
+    );
     try {
       const crawlRes = await crawlAction({
+        query: effectiveQuery,
         category: category || undefined,
         limit: 8,
+        variation: scanCount,
       });
+      setScanCount((c) => c + 1);
 
-      if (userId) {
+      if (userId && (crawlRes.ingestedCount ?? 0) > 0) {
         setNotice("Calculating AI matches with OpenRouter...");
         await matchAction({ userId });
       }
 
-      setNotice(
-        `Discovered ${crawlRes.totalDiscovered ?? 0} opportunities. Feed updated in real-time!`
-      );
+      const added = crawlRes.ingestedCount ?? 0;
+      const dupes = crawlRes.duplicateCount ?? 0;
+      if (added > 0) {
+        setNotice(
+          `Added ${added} new opportunit${added === 1 ? "y" : "ies"} from Firecrawl${dupes > 0 ? ` (${dupes} already in Radar)` : ""}! Feed updated in real-time.`
+        );
+      } else {
+        setNotice(
+          `Found ${crawlRes.totalDiscovered ?? 0} matching results, all already in your Radar. Try entering a specific topic in the search box to discover new ones!`
+        );
+      }
     } catch (err: any) {
       setNotice("Web scan error: " + err.message);
     } finally {
@@ -201,10 +231,22 @@ function DashboardContent() {
 
         <section className="surface mt-5 p-4 sm:p-5 w-full min-w-0 overflow-hidden">
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full min-w-0">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !refreshing) {
+                  handleRefresh();
+                }
+              }}
+              placeholder="Topic to crawl (e.g. AI grants, React remote jobs)..."
+              className="field mt-0 w-full sm:w-auto sm:min-w-[220px] flex-[1.5] min-w-0"
+            />
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="field mt-0 w-full sm:w-auto sm:min-w-[180px] flex-1 min-w-0"
+              className="field mt-0 w-full sm:w-auto sm:min-w-[160px] flex-1 min-w-0"
             >
               <option value="">All categories</option>
               {CATEGORIES.map((item) => (
